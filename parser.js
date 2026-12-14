@@ -41,7 +41,7 @@ const CATS = [
   ['transporte', 'Transporte y gasolina', ['gasolina', 'pemex', 'uber', 'didi', 'taxi', 'camion', 'metro', 'estacionamiento', 'caseta', 'casetas', 'mecanico', 'taller', 'llantas', 'carro', 'coche', 'auto']],
   ['viajes', 'Viajes', ['vuelo', 'vuelos', 'volaris', 'aeromexico', 'viva aerobus', 'vivaaerobus', 'viva', 'avion', 'hotel', 'autobus', 'ado', 'primera plus', 'boleto', 'boletos', 'viaje', 'airbnb', 'maleta']],
   ['restaurantes', 'Restaurantes y café', ['restaurante', 'restaurant', 'comida', 'comer', 'comimos', 'cena', 'cenar', 'desayuno', 'desayunar', 'cafe', 'cafeteria', 'starbucks', 'tacos', 'pizza', 'sanborns', 'vips', 'toks', 'fonda', 'antojitos']],
-  ['casa', 'Casa', ['ferreteria', 'home depot', 'muebles', 'mueble', 'limpieza', 'reparacion', 'jardin', 'jardinero', 'plomero', 'electricista', 'renta', 'mantenimiento', 'lavanderia', 'tintoreria', 'colchon']],
+  ['casa', 'Casa', ['ferreteria', 'home depot', 'muebles', 'mueble', 'limpieza', 'reparacion', 'jardin', 'jardinero', 'plomero', 'electricista', 'renta', 'mantenimiento', 'lavanderia', 'tintoreria', 'colchon', 'refrigerador', 'refri', 'lavadora', 'secadora', 'estufa', 'pantalla', 'television', 'tele', 'microondas', 'licuadora', 'aire acondicionado', 'minisplit']],
   ['ropa', 'Ropa y zapatos', ['ropa', 'zapatos', 'zapateria', 'tenis', 'vestido', 'camisa', 'blusa', 'pantalon', 'sueter', 'chamarra', 'suburbia', 'c&a', 'zara']],
   ['regalos', 'Regalos', ['regalo', 'regalos', 'cumpleanos', 'navidad', 'posada', 'bautizo', 'boda']],
   ['otros', 'Otros', []]
@@ -98,6 +98,7 @@ function findAmount(text) {
     if (m[4] && /peso|varo|mxn|d[oó]lar|usd|dls/i.test(m[4])) score += 3;
     if (/(total de|por|de|costo|costó|pague|fueron|son|gaste|monto)\s*$/.test(before)) score += 1;
     if (/(dia|el)\s*$/.test(before)) score -= 2;
+    if (/^\s*(meses|mensualidades|quincenas|pagos)\b/.test(norm(text.slice(m.index + m[0].length, m.index + m[0].length + 16)))) score -= 4;
     cands.push({ v, score, index: m.index, len: m[0].length });
   }
   if (!cands.length) return null;
@@ -158,7 +159,7 @@ function cleanDesc(original, amount, cardAt) {
   s = s.replace(/^\s*((oye|hey|ey|oiga|hola|ok|okay|okey)[\s,.!]*)*((mis\s+gastos|app|aplicacion|aplicación)[\s,.!]*)?((agr[eé]ga(me)?|agr[eé]game|an[oó]ta(me)?|ap[uú]nta(me)?|registr[aá](me)?|gu[aá]rda(me)?|pon(me)?|añade|añádeme|anade|apunta)\s*(un\s+gasto\s*(de)?)?[\s,]*)?(que\s+)?((yo\s+)?(compr[eé]|pagu[eé]|gast[eé]|me\s+gast[eé]|fui\s+a\s+comprar|hice\s+una\s+compra\s+de|hice\s+un\s+pago\s+de)\s+)?(en\s+)?/i, ' ');
   const n = norm(s);
   const cuts = [];
-  const markers = [/\s(con|usando|pagu[eé] con|pagado con)\s+(la|mi|el)?\s*(tarjeta|t\.)?\b/i, /\s(en|con)\s+efectivo\b/i, /\s(por\s+)?(un\s+)?(total|monto|importe)\s+de\b/i, /\s(por|de|fueron|son|costo|costó)\s+\$?\s*\d/i, /\s\$\s*\d/, /\s\d[\d,.]*\s*(pesos|peso|varos|mxn|d[oó]lares|d[oó]lar|usd|dls)\b/i];
+  const markers = [/\s(a|en)\s+\d+\s+(meses|mensualidades)\b/i, /\s(a|en)\s+meses\b/i, /\s(con|usando|pagu[eé] con|pagado con)\s+(la|mi|el)?\s*(tarjeta|t\.)?\b/i, /\s(en|con)\s+efectivo\b/i, /\s(por\s+)?(un\s+)?(total|monto|importe)\s+de\b/i, /\s(por|de|fueron|son|costo|costó)\s+\$?\s*\d/i, /\s\$\s*\d/, /\s\d[\d,.]*\s*(pesos|peso|varos|mxn|d[oó]lares|d[oó]lar|usd|dls)\b/i];
   for (const re of markers) { const m = re.exec(s); if (m) cuts.push(m.index); }
   let d = s;
   if (cuts.length) {
@@ -189,7 +190,10 @@ function parse(text, cards) {
   const card = findCard(n, cards || []);
   const desc = cleanDesc(withDigits, amt, card && card.at);
   const cat = guessCat(norm(desc) + ' ' + n);
-  return { amount: amt ? Math.round(amt.v * 100) / 100 : null, cardId: card ? card.id : null, desc, cat, heard: original, cur: /d[oó]lar|\busd\b|\bdls\b/i.test(n) ? 'USD' : '' };
+  const mm = n.match(/\b(?:a|en)\s+(\d{1,2})\s+(?:meses|mensualidades)\b/);
+  const meses = mm && +mm[1] >= 2 && +mm[1] <= 48 ? +mm[1] : (/\b(?:a|en)\s+meses\b|meses sin intereses/.test(n) ? -1 : 0);
+  const abono = /\b(pagu[eé]|abon[eé]|hice\s+un\s+(pago|abono))\s+(a\s+|de\s+)?(la|mi)\s+tarjeta\b|\babono\s+a\s+(la|mi)\s+tarjeta\b|\bpago\s+de\s+(la|mi)\s+tarjeta\b/.test(n);
+  return { amount: amt ? Math.round(amt.v * 100) / 100 : null, cardId: card ? card.id : null, desc, cat, heard: original, cur: /d[oó]lar|\busd\b|\bdls\b/i.test(n) ? 'USD' : '', meses, abono };
 }
 
 const api = { BANKS, CATS, parse, norm, wordsToDigits };
