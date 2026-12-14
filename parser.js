@@ -6,7 +6,7 @@
 const BANKS = [
   { id: 'bbva', name: 'BBVA', color: '#004481', alias: ['bbva', 'bancomer', 'b b v a', 'bebeva', 'bbv'] },
   { id: 'santander', name: 'Santander', color: '#ec0000', alias: ['santander'] },
-  { id: 'banamex', name: 'Banamex', color: '#002d72', alias: ['banamex', 'citibanamex', 'citi banamex', 'citi'] },
+  { id: 'banamex', name: 'Banamex', color: '#002d72', alias: ['banamex', 'citibanamex', 'citi banamex'] },
   { id: 'banorte', name: 'Banorte', color: '#eb0029', alias: ['banorte'] },
   { id: 'hsbc', name: 'HSBC', color: '#db0011', alias: ['hsbc', 'h s b c', 'hsb'] },
   { id: 'scotiabank', name: 'Scotiabank', color: '#c4111a', alias: ['scotiabank', 'scotia bank', 'scotia'] },
@@ -24,6 +24,13 @@ const BANKS = [
   { id: 'mercadopago', name: 'Mercado Pago', color: '#00b1ea', alias: ['mercado pago'] },
   { id: 'stori', name: 'Stori', color: '#18a999', alias: ['stori'] },
   { id: 'klar', name: 'Klar', color: '#333333', alias: ['klar'] },
+  { id: 'chase', name: 'Chase', color: '#117aca', us: true, alias: ['chase'] },
+  { id: 'bofa', name: 'Bank of America', color: '#c41230', us: true, alias: ['bank of america', 'bofa', 'banco de america'] },
+  { id: 'wells', name: 'Wells Fargo', color: '#b31b1b', us: true, alias: ['wells fargo', 'wells'] },
+  { id: 'citius', name: 'Citi', color: '#056dae', us: true, alias: ['citibank', 'citi'] },
+  { id: 'capone', name: 'Capital One', color: '#004977', us: true, alias: ['capital one', 'capital 1'] },
+  { id: 'discover', name: 'Discover', color: '#e55c20', us: true, alias: ['discover'] },
+  { id: 'usbank', name: 'U.S. Bank', color: '#0c2074', us: true, alias: ['us bank', 'u s bank'] },
   { id: 'otro', name: 'Otro banco', color: '#777777', alias: [] }
 ];
 
@@ -79,7 +86,7 @@ function wordsToDigits(text) {
 /* ---- cantidad ---- */
 function findAmount(text) {
   // text ya con números en dígitos
-  const re = /(\$\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:[.](\d{1,2}))?(?!\d)(\s*(?:pesos|peso|varos|mxn|mil))?/gi;
+  const re = /(\$\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:[.](\d{1,2}))?(?!\d)(\s*(?:pesos|peso|varos|mxn|mil|dolares|dólares|dolar|dólar|usd|dls))?/gi;
   const cands = [];
   let m;
   while ((m = re.exec(text))) {
@@ -88,7 +95,7 @@ function findAmount(text) {
     const before = norm(text.slice(Math.max(0, m.index - 22), m.index));
     let score = 0;
     if (m[1]) score += 3;
-    if (m[4] && /peso|varo|mxn/i.test(m[4])) score += 3;
+    if (m[4] && /peso|varo|mxn|d[oó]lar|usd|dls/i.test(m[4])) score += 3;
     if (/(total de|por|de|costo|costó|pague|fueron|son|gaste|monto)\s*$/.test(before)) score += 1;
     if (/(dia|el)\s*$/.test(before)) score -= 2;
     cands.push({ v, score, index: m.index, len: m[0].length });
@@ -111,6 +118,7 @@ function hasWord(hay, w) {
   return m ? m.index + m[1].length : -1;
 }
 function findCard(n, cards) {
+  if (/efectivo|\bcash\b|billetes/.test(n) && /dolar|usd|\bdls\b/.test(n)) return { id: 'efectivo-usd', score: 9, at: n.search(/efectivo|cash|billetes/) };
   if (/(en|con|de|pague en)\s+efectivo|\bcash\b|en billetes|con dinero en efectivo/.test(n)) return { id: 'efectivo', score: 9, at: n.search(/efectivo|cash|billetes/) };
   const saidCredit = /\bcredito\b/.test(n), saidDebit = /\bdebito\b/.test(n);
   let best = null, tie = false;
@@ -150,7 +158,7 @@ function cleanDesc(original, amount, cardAt) {
   s = s.replace(/^\s*((oye|hey|ey|oiga|hola|ok|okay|okey)[\s,.!]*)*((mis\s+gastos|app|aplicacion|aplicación)[\s,.!]*)?((agr[eé]ga(me)?|agr[eé]game|an[oó]ta(me)?|ap[uú]nta(me)?|registr[aá](me)?|gu[aá]rda(me)?|pon(me)?|añade|añádeme|anade|apunta)\s*(un\s+gasto\s*(de)?)?[\s,]*)?(que\s+)?((yo\s+)?(compr[eé]|pagu[eé]|gast[eé]|me\s+gast[eé]|fui\s+a\s+comprar|hice\s+una\s+compra\s+de|hice\s+un\s+pago\s+de)\s+)?(en\s+)?/i, ' ');
   const n = norm(s);
   const cuts = [];
-  const markers = [/\s(con|usando|pagu[eé] con|pagado con)\s+(la|mi|el)?\s*(tarjeta|t\.)?\b/i, /\s(en|con)\s+efectivo\b/i, /\s(por\s+)?(un\s+)?(total|monto|importe)\s+de\b/i, /\s(por|de|fueron|son|costo|costó)\s+\$?\s*\d/i, /\s\$\s*\d/, /\s\d[\d,.]*\s*(pesos|peso|varos|mxn)\b/i];
+  const markers = [/\s(con|usando|pagu[eé] con|pagado con)\s+(la|mi|el)?\s*(tarjeta|t\.)?\b/i, /\s(en|con)\s+efectivo\b/i, /\s(por\s+)?(un\s+)?(total|monto|importe)\s+de\b/i, /\s(por|de|fueron|son|costo|costó)\s+\$?\s*\d/i, /\s\$\s*\d/, /\s\d[\d,.]*\s*(pesos|peso|varos|mxn|d[oó]lares|d[oó]lar|usd|dls)\b/i];
   for (const re of markers) { const m = re.exec(s); if (m) cuts.push(m.index); }
   let d = s;
   if (cuts.length) {
@@ -162,12 +170,13 @@ function cleanDesc(original, amount, cardAt) {
       const v = /\s(compr[eé]|pagu[eé]|gast[eé])\s/i.exec(s);
       let rest = v ? s.slice(v.index + v[0].length) : s.replace(/\s(con|usando)\s+(la|mi|el)?\s*(tarjeta\s*)?\S+(\s+de\s+(cr[eé]dito|d[eé]bito))?/i, ' ');
       rest = rest.replace(/\s(con|usando)\s+(la|mi|el)?\s*(tarjeta\s*)?\S+(\s+de\s+(cr[eé]dito|d[eé]bito))?.*$/i, ' ')
-        .replace(/(por\s+|un\s+total\s+de\s+)?\$?\s*\d[\d,.]*(\s+\d+)*\s*(pesos|peso|varos|mxn)?/gi, ' ')
+        .replace(/(por\s+|un\s+total\s+de\s+)?\$?\s*\d[\d,.]*(\s+\d+)*\s*(pesos|peso|varos|mxn|d[oó]lares|usd|dls)?/gi, ' ')
         .replace(/^\s*(de|en|para|por)\s+/i, ' ').trim();
       d = rest;
     }
   }
   d = d.replace(/[\s,.;:]+(y|de|por|con|en|un|una|el|la)\s*$/i, '').replace(/^[\s,.;:]+|[\s,.;:!]+$/g, '').trim();
+  d = d.replace(/^(en\s+)?efectivo\s+(de|en|para)\s+/i, '');
   if (d.length > 80) d = d.slice(0, 80).trim();
   return d ? d[0].toUpperCase() + d.slice(1) : '';
 }
@@ -180,7 +189,7 @@ function parse(text, cards) {
   const card = findCard(n, cards || []);
   const desc = cleanDesc(withDigits, amt, card && card.at);
   const cat = guessCat(norm(desc) + ' ' + n);
-  return { amount: amt ? Math.round(amt.v * 100) / 100 : null, cardId: card ? card.id : null, desc, cat, heard: original };
+  return { amount: amt ? Math.round(amt.v * 100) / 100 : null, cardId: card ? card.id : null, desc, cat, heard: original, cur: /d[oó]lar|\busd\b|\bdls\b/i.test(n) ? 'USD' : '' };
 }
 
 const api = { BANKS, CATS, parse, norm, wordsToDigits };
