@@ -5,17 +5,32 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
-const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+function llaveServicio(): string {
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (legacy) return legacy;
+  try { const m = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); return m.default || Object.values(m)[0] as string; } catch { return ''; }
+}
+const sb = createClient(Deno.env.get('SUPABASE_URL')!, llaveServicio(), { auth: { persistSession: false } });
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, authorization, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function nuevasLlaves() {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']) as CryptoKeyPair;
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  return { pub: b64u(pub), priv: String(jwk.d) };
+}
 async function llaves() {
-  const { data } = await sb.from('avisos_config').select('pub, priv').eq('id', 1).maybeSingle();
-  if (data) return data;
-  const k = webpush.generateVAPIDKeys();
-  await sb.from('avisos_config').upsert({ id: 1, pub: k.publicKey, priv: k.privateKey }, { onConflict: 'id', ignoreDuplicates: true });
+  const q = await sb.from('avisos_config').select('pub, priv').eq('id', 1).maybeSingle();
+  if (q.error) throw q.error;
+  if (q.data) return q.data;
+  const k = await nuevasLlaves();
+  const u = await sb.from('avisos_config').upsert({ id: 1, ...k }, { onConflict: 'id', ignoreDuplicates: true });
+  if (u.error) throw u.error;
   const r = await sb.from('avisos_config').select('pub, priv').eq('id', 1).single();
-  return r.data!;
+  if (r.error) throw r.error;
+  return r.data;
 }
 
 const hoyMx = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
@@ -60,5 +75,5 @@ Deno.serve(async req => {
     if (req.method === 'GET') return json({ key: (await llaves()).pub });
     if (req.method === 'POST') return json(await enviar());
     return json({ error: 'método no permitido' }, 405);
-  } catch (_e) { return json({ error: 'no se pudo' }, 500); }
+  } catch (e) { console.error('avisos', e); return json({ error: 'no se pudo' }, 500); }
 });
