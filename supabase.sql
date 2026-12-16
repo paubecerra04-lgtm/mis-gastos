@@ -79,3 +79,13 @@ alter table public.avisos_config enable row level security;
 alter table public.avisos_enviados enable row level security;
 revoke all on public.avisos_config from anon, authenticated;
 revoke all on public.avisos_enviados from anon, authenticated;
+
+-- La función "avisos" usa el rol de servicio: necesita estos permisos (este proyecto no los da solos).
+grant select, insert, update, delete on public.avisos_config, public.avisos_enviados, public.avisos_disp to service_role;
+grant select on public.registros to service_role;
+
+-- Avisos diarios a las 9:00 de la mañana (hora de México = 15:00 UTC).
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.unschedule('avisos-diarios') where exists (select 1 from cron.job where jobname = 'avisos-diarios');
+select cron.schedule('avisos-diarios', '0 15 * * *', $$ select net.http_post(url := 'https://ajyeymjkoyzxnzaptvyz.supabase.co/functions/v1/avisos', headers := '{"Content-Type": "application/json"}'::jsonb, body := '{}'::jsonb) $$);
