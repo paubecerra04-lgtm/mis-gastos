@@ -1,6 +1,7 @@
-/* Configuración de la nube (Supabase). Si se deja vacío, la app guarda todo solo en el teléfono.
-   La "anon key" es pública por diseño: la protección real está en las reglas (RLS) de supabase.sql. */
+/* Datos públicos de la cuenta en Supabase. La "publishable key" está hecha para ir en la página:
+   la seguridad la ponen las reglas RLS de supabase.sql. NUNCA pongas aquí la "secret" ni la "service_role". */
 window.MISGASTOS_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseUrl: 'https://ajyeymjkoyzxnzaptvyz.supabase.co',
+  supabaseAnonKey: 'sb_publishable_g4vnZ5bWrM1u1IL-8YyzOw_Msw6qmnz',
+  userDomain: 'misgastos.app'
 };
