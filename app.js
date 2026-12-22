@@ -9,6 +9,7 @@ const TILE = ['#A7B7C6', '#BDCFAA', '#F3EFDF', '#A7B7C6', '#BDCFAA', '#F3EFDF', 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const SIZES = [16, 18, 20, 22, 25, 28, 32, 36];
+const APP_VERSION = '2026.12.22b';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -166,7 +167,8 @@ const r2 = n => Math.round(n * 100) / 100;
 const daysIn = k => new Date(+k.slice(0, 4), +k.slice(5, 7), 0).getDate();
 const ymDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
 const isAbono = i => i.kind === 'abono';
-const isMeses = i => +i.meses >= 2 && !isAbono(i);
+const isDep = i => i.kind === 'deposito';
+const isMeses = i => +i.meses >= 2 && !isAbono(i) && !isDep(i);
 const firstYm = i => /^\d{4}-\d{2}$/.test(i.first || '') ? i.first : (i.date || '').slice(0, 7);
 const cuota = (i, n) => { const N = +i.meses, base = Math.floor(i.amount / N * 100) / 100; return n === N ? r2(i.amount - base * (N - 1)) : base; };
 const pagoN = (i, k) => { const n = ymDiff(firstYm(i), k) + 1; return n >= 1 && n <= +i.meses ? n : 0; };
@@ -174,7 +176,7 @@ const restante = (i, k) => { const done = Math.max(0, Math.min(+i.meses, ymDiff(
 function monthOf(k) {
   const out = [];
   for (const i of D.items) {
-    if (isAbono(i)) continue;
+    if (isAbono(i) || isDep(i)) continue;
     if (isMeses(i)) {
       const n = pagoN(i, k); if (!n) continue;
       const day = Math.min(+(i.date || '').slice(8) || 1, daysIn(k));
@@ -188,7 +190,7 @@ const abonosOf = id => D.items.filter(i => isAbono(i) && i.card === id).sort((a,
 function saldo(c) {
   const k = today().slice(0, 7); let cargos = 0, futuro = 0; const activos = [];
   for (const i of D.items) {
-    if (i.card !== c.id || isAbono(i)) continue;
+    if (i.card !== c.id || isAbono(i) || isDep(i)) continue;
     if (isMeses(i)) {
       for (let n = 1; n <= +i.meses; n++) { const mk = ymDiff(firstYm(i), k) + 1; if (n <= mk) cargos += cuota(i, n); else futuro += cuota(i, n); }
       const n = pagoN(i, k); if (n || ymDiff(k, firstYm(i)) > 0) activos.push({ i, n, rest: restante(i, k) });
@@ -301,6 +303,7 @@ function paint(root) {
   root.querySelectorAll('[data-nl]').forEach(e => { e.style.setProperty('--nl', String(+e.dataset.nl || 7)); });
 }
 const ICON = {
+  dep: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>',
   mic: '<svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>',
   pen: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>'
@@ -446,7 +449,7 @@ V.inicio = () => {
   const it = monthOf(ym), tot = sumC(it, 'MXN'), usd = sumC(it, 'USD'), b = +D.perfil.budget || 0, isNow = ym === today().slice(0, 7);
   let h = hello() + demoNote();
   h += `<button class="mic" type="button" id="micBtn">${ICON.mic}<span>Decir un gasto</span><small>Toca y di lo que compraste</small></button>
-    <button class="btn" type="button" id="handBtn">${ICON.pen}Anotar a mano</button>`;
+    <div class="row2"><button class="btn" type="button" id="handBtn">${ICON.pen}Anotar a mano</button><button class="btn" type="button" id="addDep">${ICON.dep}Anotar depósito</button></div>`;
   const soon = dueAll().filter(x => x.days <= 7);
   if (soon.length) h += `<section class="panel"><div class="ph"><h2>Próximos pagos</h2><button class="link" type="button" data-go="pendientes">Ver todos</button></div>${soon.slice(0, 4).map(x => dueRow(x, true)).join('')}</section>`;
   if (backupDue()) h += `<div class="note info"><b>Haz un respaldo.</b> Hace tiempo que no guardas una copia de tu información. <button class="link" type="button" data-go="ajustes">Ir a Respaldo</button></div>`;
@@ -455,7 +458,7 @@ V.inicio = () => {
   if (b) h += `<div class="meter${tot > b ? ' over' : ''}"><i data-w="${(tot / b * 100).toFixed(1)}"></i></div><p class="left${tot > b ? ' over' : ''}">${tot <= b ? 'Te quedan ' + money(b - tot) + ' de tu límite de ' + money(b) : 'Te pasaste por ' + money(tot - b) + ' (tu límite es ' + money(b) + ')'}</p>`;
   else h += `<p class="small">Puedes poner un límite para el mes en Ajustes.</p>`;
   const cards$ = sumC(it.filter(i => i.card !== 'efectivo'), 'MXN'), cash$ = sumC(it.filter(i => i.card === 'efectivo'), 'MXN'), mesesC = sumC(it.filter(i => i.n), 'MXN');
-  h += `<div class="kpis"><div><small>Con tarjetas</small><b class="num">${money(cards$)}</b></div><div><small>En efectivo</small><b class="num">${money(cash$)}</b></div>${mesesC ? `<div><small>Mensualidades</small><b class="num">${money(mesesC)}</b></div>` : ''}${usd || hasUSD() ? `<div><small>En dólares (aparte)</small><b class="num">${money(usd, 'USD')}</b></div>` : ''}</div></section>`;
+  h += `<div class="kpis"><div><small>Con tarjetas</small><b class="num">${money(cards$)}</b></div><div><small>En efectivo</small><b class="num">${money(cash$)}</b></div>${sumC(depsOf(ym), 'MXN') ? `<div><small>Te depositaron</small><b class="num">${money(sumC(depsOf(ym), 'MXN'))}</b></div>` : ''}${mesesC ? `<div><small>Mensualidades</small><b class="num">${money(mesesC)}</b></div>` : ''}${usd || hasUSD() ? `<div><small>En dólares (aparte)</small><b class="num">${money(usd, 'USD')}</b></div>` : ''}</div></section>`;
   h += `<h2>Por tarjeta</h2>`;
   if (!D.cards.length) h += `<p class="mut">Agrega tus tarjetas para ver cuánto llevas en cada una.</p><button class="btn pri" type="button" data-go="tarjetas">Agregar mis tarjetas</button>`;
   const by = Object.fromEntries(groupBy(it, 'card')); const mx = Math.max(1, ...Object.values(by));
@@ -477,6 +480,67 @@ function mvRow(i, acts) {
   const what = isAbono(i) ? 'Pago a ' + payName(i.card) : (i.desc || catName(i.cat));
   const extra = i.n ? `<span class="pill meses">Pago ${i.n} de ${i.N}</span>` : '';
   return `<li class="mv"><span class="what">${esc(what)}${extra}</span><b class="num">${money(i.amount, curOf(i))}</b><small>${esc(cap(niceDate(i.date)))} · ${esc(payName(i.card))} · ${esc(catName(i.cat))}${i.n ? ' · compra de ' + esc(money(i.total, curOf(i))) + ' a ' + i.N + ' meses' : ''}</small>${acts ? `<span class="acts"><button type="button" data-edit="${esc(i.parent || i.id)}">Cambiar</button><button type="button" class="d" data-del="${esc(i.parent || i.id)}">Borrar</button></span>` : ''}</li>`;
+}
+/* ===================== depósitos (dinero que entra) ===================== */
+const ORIGENES = [['pension', 'Pensión'], ['sueldo', 'Sueldo o jubilación'], ['renta', 'Renta que me pagan'], ['transferencia', 'Transferencia'], ['regalo', 'Regalo'], ['venta', 'Venta'], ['intereses', 'Intereses'], ['otro', 'Otro']];
+const srcName = id => (ORIGENES.find(o => o[0] === id) || ORIGENES[ORIGENES.length - 1])[1];
+const isDepAny = i => isDep(i) || (isAbono(i) && i.dep);
+const depsAll = () => D.items.filter(isDepAny).sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
+const depsOf = k => D.items.filter(i => isDepAny(i) && (i.date || '').slice(0, 7) === k).sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
+function depRow(i, acts) {
+  return `<li class="mv dep"><span class="what">${esc(i.desc || srcName(i.src))}</span><b class="num">+${money(i.amount, curOf(i))}</b><small>${esc(cap(niceDate(i.date)))} · entró a ${esc(payName(i.card))}${typeLabel(cardById(i.card)) ? ' (' + esc(typeLabel(cardById(i.card)).toLowerCase()) + ')' : ''} · ${esc(srcName(i.src))}${isAbono(i) ? ' · se tomó como pago a la tarjeta' : ''}</small>${acts ? `<span class="acts"><button type="button" data-dedit="${esc(i.id)}">Cambiar</button><button type="button" class="d" data-ddel="${esc(i.id)}">Borrar</button></span>` : ''}</li>`;
+}
+V.depositos = () => {
+  const k = today().slice(0, 7), it = depsOf(k), all = depsAll();
+  let h = `<section class="hero2 green"><p>Este mes te han depositado</p><span class="num big">${money(sumC(it, 'MXN'))}</span>${sumC(it, 'USD') ? `<p class="small">Y en dólares: <b class="num">${money(sumC(it, 'USD'), 'USD')}</b></p>` : ''}<p class="small">${it.length} ${it.length === 1 ? 'depósito' : 'depósitos'} en ${esc(monthLabel(k).toLowerCase())}</p></section>
+   <button class="btn pri" type="button" id="addDep">+ Anotar un depósito</button>
+   <p class="small mut">También lo puedes decir con el micrófono: «Me depositaron la pensión, 8 mil pesos en la Banorte».</p>`;
+  if (!all.length) return h + `<p class="mut mt1">Todavía no hay depósitos anotados.</p>`;
+  h += `<h2>Todos los depósitos</h2>`;
+  const months = [...new Set(all.map(i => i.date.slice(0, 7)))];
+  months.forEach(m => {
+    const v = all.filter(i => i.date.slice(0, 7) === m), tot = [sumC(v, 'MXN') ? money(sumC(v, 'MXN')) : '', sumC(v, 'USD') ? money(sumC(v, 'USD'), 'USD') : ''].filter(Boolean).join(' y ');
+    h += `<div class="mhead"><b>${esc(cap(monthLabel(m)))}</b><span class="num">+${tot}</span></div><ul class="list">${v.map(i => depRow(i, true)).join('')}</ul>`;
+  });
+  return h;
+};
+/* anotar o cambiar un depósito: igual que un gasto, eligiendo a qué tarjeta o cuenta entró.
+   Si se elige una tarjeta de crédito, cuenta como pago a la tarjeta (baja lo que se debe). */
+function depForm(d0, heard) {
+  const d = Object.assign({ id: '', src: '', desc: '', amount: '', card: '', date: today() }, d0 || {});
+  const tipoOf = id => { const c = cardById(id) || {}; return !c.type ? 'efectivo' : c.type; };
+  let tipo = d.card ? tipoOf(d.card) : '';
+  const TIPOS = [['debito', 'Débito'], ['credito', 'Crédito'], ['efectivo', 'Efectivo']];
+  const cardsOf = t => pays().filter(c => tipoOf(c.id) === t);
+  const grid = () => !tipo ? '<p class="small mut">Primero toca si fue a débito, crédito o efectivo.</p>' : cardsOf(tipo).length ? cardsOf(tipo).map(c => `<button class="btn" type="button" data-dc="${esc(c.id)}" aria-pressed="${d.card === c.id}"><i class="dot" data-bg="${esc(payColor(c.id))}"></i>${esc(cardName(c))}${c.currency === 'USD' ? ' · Dólares' : ''}</button>`).join('') : `<p class="small mut">No tienes tarjetas de ${tipo === 'debito' ? 'débito' : 'crédito'}. Agrégala en “Tarjetas”.</p>`;
+  const note = () => tipo === 'credito' ? 'Es tarjeta de crédito: se guardará como pago a la tarjeta y bajará lo que debes.' : '';
+  const draw = () => `<h2 class="mt0">${d.id ? 'Cambiar depósito' : 'Anotar un depósito'}</h2>${heard ? `<p class="small mut">Escuché:</p><p class="heard">“${esc(heard)}”</p>` : ''}
+    <label class="f">¿De qué es?</label><div class="grid" id="dSrc">${ORIGENES.map(([k, l]) => `<button class="btn" type="button" data-ds="${k}" aria-pressed="${d.src === k}">${esc(l)}</button>`).join('')}</div>
+    <label class="f" for="dDesc">Nota (si quieres)</label><input class="in" id="dDesc" maxlength="80" value="${esc(d.desc)}" placeholder="Por ejemplo: pensión de diciembre">
+    <label class="f" for="dAmt">¿Cuánto fue?</label><input class="in amount" id="dAmt" inputmode="decimal" placeholder="$0" value="${d.amount === '' || d.amount == null ? '' : esc(d.amount)}">
+    <label class="f">¿Entró a débito, crédito o efectivo?</label><div class="seg seg3" id="dTipo">${TIPOS.map(([k, l]) => `<button class="btn" type="button" data-dt="${k}" aria-pressed="${tipo === k}">${l}</button>`).join('')}</div>
+    <label class="f">¿A cuál entró?</label><div class="grid" id="dCard">${grid()}</div>
+    <p class="small mut" id="dNote">${note()}</p>
+    <label class="f" for="dDate">¿Qué día?</label><input class="in" type="date" id="dDate" value="${esc(d.date)}" max="${today()}">
+    <p class="err" id="dErr"></p><button class="btn ok" type="button" id="dSave">${ICON.check}Guardar depósito</button><button class="btn" type="button" data-close>Cancelar</button>`;
+  const keep = r => { d.desc = r.querySelector('#dDesc').value; d.amount = r.querySelector('#dAmt').value; d.date = r.querySelector('#dDate').value || today(); };
+  const bind = r => {
+    paint(r);
+    r.querySelector('#dSrc').onclick = e => { const x = e.target.closest('[data-ds]'); if (!x) return; d.src = x.dataset.ds; r.querySelectorAll('[data-ds]').forEach(y => y.setAttribute('aria-pressed', y === x)); };
+    r.querySelector('#dTipo').onclick = e => { const x = e.target.closest('[data-dt]'); if (!x) return; tipo = x.dataset.dt; r.querySelectorAll('[data-dt]').forEach(y => y.setAttribute('aria-pressed', y === x)); const cs = cardsOf(tipo); d.card = cs.length === 1 ? cs[0].id : (cs.some(c => c.id === d.card) ? d.card : ''); const g = r.querySelector('#dCard'); g.innerHTML = grid(); paint(g); r.querySelector('#dNote').textContent = note(); };
+    r.querySelector('#dCard').onclick = e => { const x = e.target.closest('[data-dc]'); if (!x) return; d.card = x.dataset.dc; r.querySelectorAll('[data-dc]').forEach(y => y.setAttribute('aria-pressed', y === x)); };
+    r.querySelector('#dSave').onclick = () => {
+      keep(r); const n = parseAmt(d.amount), er = r.querySelector('#dErr');
+      if (!(n > 0) || n > 1e7) { er.textContent = 'Escribe cuánto fue, por ejemplo 8000.'; return; }
+      if (!tipo) { er.textContent = 'Toca si entró a débito, crédito o efectivo.'; return; }
+      if (!d.card) { er.textContent = 'Toca a qué tarjeta entró.'; return; }
+      const credit = (cardById(d.card) || {}).type === 'credito';
+      const it = { id: d.id || uid(), kind: credit ? 'abono' : 'deposito', ...(credit ? { dep: 1 } : {}), src: d.src || 'otro', desc: d.desc.trim().slice(0, 80) || (credit ? 'Pago a la tarjeta' : ''), amount: n, card: d.card, cur: payCur(d.card), cat: 'otros', date: d.date > today() ? today() : d.date, ts: d.ts || Date.now(), via: heard ? 'voz' : 'mano' };
+      put('gasto', it); closeDlg(); ym = it.date.slice(0, 7); go('depositos');
+      toast(credit ? 'Depósito guardado como pago a ' + payName(d.card) + '.' : 'Depósito guardado: ' + money(n, it.cur) + ' en ' + payName(d.card) + '.', d.id ? null : () => remove('gasto', it));
+    };
+  };
+  dialog(draw(), bind);
 }
 V.gastos = () => {
   const all = monthOf(ym), it = listFilter ? all.filter(i => i.card === listFilter) : all;
@@ -599,7 +663,7 @@ const isoOk = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : today();
 const idOk = v => /^[\w.#-]{1,64}$/.test(v || '') ? String(v) : uid();
 function cleanCard(c) { return { id: idOk(c.id), bank: BANKS.some(b => b.id === c.bank) ? c.bank : 'otro', type: c.type === 'debito' ? 'debito' : 'credito', currency: c.currency === 'USD' ? 'USD' : 'MXN', nick: str(c.nick, 25), payDay: +c.payDay >= 1 && +c.payDay <= 31 ? +c.payDay : '', saldoIni: numv(c.saldoIni, 1e8), limite: numv(c.limite, 1e8) }; }
 function cleanItem(i) { const o = { id: idOk(i.id), desc: str(i.desc, 80), amount: numv(i.amount, 1e7), card: idOk(i.card), cur: i.cur === 'USD' ? 'USD' : 'MXN', cat: CATS.some(c => c[0] === i.cat) ? i.cat : 'otros', date: isoOk(i.date), ts: +i.ts || Date.now(), via: i.via === 'voz' ? 'voz' : 'mano' };
-  if (i.kind === 'abono') o.kind = 'abono'; if (+i.meses >= 2 && +i.meses <= 48) { o.meses = Math.round(+i.meses); o.first = /^\d{4}-\d{2}$/.test(i.first || '') ? i.first : o.date.slice(0, 7); } if (i.bill) o.bill = idOk(i.bill); return o; }
+  if (i.kind === 'abono' || i.kind === 'deposito') o.kind = i.kind; if (i.kind === 'abono' && i.dep) o.dep = 1; if (i.src) o.src = ORIGENES.some(x => x[0] === i.src) ? i.src : 'otro'; if (+i.meses >= 2 && +i.meses <= 48) { o.meses = Math.round(+i.meses); o.first = /^\d{4}-\d{2}$/.test(i.first || '') ? i.first : o.date.slice(0, 7); } if (i.bill) o.bill = idOk(i.bill); return o; }
 function cleanBill(b) { return { id: idOk(b.id), kind: BILL_ICON[b.kind] ? b.kind : 'otro', name: str(b.name, 40) || 'Pago', amount: numv(b.amount, 1e7), cur: b.cur === 'USD' ? 'USD' : 'MXN', next: isoOk(b.next), day: +b.day >= 1 && +b.day <= 31 ? +b.day : +isoOk(b.next).slice(8), freq: FREQ[b.freq] ? b.freq : 'mensual', avisar: [1, 2, 3, 5, 7].includes(+b.avisar) ? +b.avisar : 3, cat: CATS.some(c => c[0] === b.cat) ? b.cat : 'servicios', card: b.card ? idOk(b.card) : '', done: !!b.done }; }
 function backupLoad(file) {
   if (!file) return;
@@ -642,6 +706,7 @@ V.ajustes = () => {
   <label class="btn" for="bkFile">Recuperar desde una copia</label><input type="file" id="bkFile" accept=".json,application/json" class="vh">
   <h2>Tu cuenta</h2>
   ${CLOUD && user ? `<p>Entraste como <b>${esc((user.email || '').replace(/@misgastos\.app$/, ''))}</b>.</p><p class="status" id="sync">${esc(syncState)}</p><button class="btn" type="button" id="logout">Cerrar sesión en este teléfono</button>` : `<p class="status" id="sync">${esc(syncState)}</p><p class="small mut">Esta es una vista de prueba: lo que anotes se guarda solo en este teléfono.</p>`}
+  <p class="small mut">Versión de la app: ${APP_VERSION}</p>
   <h2>Borrar</h2><button class="btn danger" type="button" id="wipe">Borrar todos mis gastos</button>`;
 };
 
@@ -763,6 +828,7 @@ function useHeard(text) {
   try { if (rec) { rec.onend = null; rec.abort(); } } catch (e) {}
   rec = null; $('listen').classList.add('hide'); $('listen').innerHTML = '';
   const r = parse(text, D.cards);
+  if (r.deposito) { depForm({ amount: r.amount == null ? '' : r.amount, card: r.cardId || '', src: r.src || '', desc: '' }, text); return; }
   if (r.abono) { const c = D.cards.find(x => x.id === r.cardId && x.type === 'credito'); abonoForm(c, r.amount, text); return; }
   startEntry({ desc: r.desc, amount: r.amount == null ? '' : r.amount, card: r.cardId || '', cat: r.cat, heard: text, via: 'voz', saidCur: r.cur, meses: r.meses });
 }
@@ -896,7 +962,7 @@ function toast(msg, undo) { $('toastT').textContent = msg; undoFn = undo; $('toa
 $('toastU').onclick = () => { undoFn && undoFn(); $('toast').classList.add('hide'); render(); };
 
 /* ===================== dibujar ===================== */
-const TITLES = { inicio: 'Mis gastos', gastos: 'Gastos del mes', calendario: 'Calendario', graficas: 'Gráficas', tarjetas: 'Mis tarjetas', pendientes: 'Pendientes', ajustes: 'Ajustes', nuevo: 'Anotar gasto', listo: 'Guardado' };
+const TITLES = { inicio: 'Mis gastos', gastos: 'Gastos del mes', calendario: 'Calendario', graficas: 'Gráficas', tarjetas: 'Mis tarjetas', pendientes: 'Pendientes', depositos: 'Depósitos', ajustes: 'Ajustes', nuevo: 'Anotar gasto', listo: 'Guardado' };
 function render() {
   if (locked) return;
   $('ttl').textContent = TITLES[view] || 'Mis gastos';
@@ -947,6 +1013,9 @@ document.addEventListener('click', async e => {
   if (t.dataset.bedit) { const b = D.bills.find(y => y.id === t.dataset.bedit); if (b) billForm(b); return; }
   if (t.dataset.abono) { abonoForm(D.cards.find(c => c.id === t.dataset.abono)); return; }
   if (t.id === 'addBill') { billForm(); return; }
+  if (t.id === 'addDep') { depForm(); return; }
+  if (t.dataset.dedit) { const i = D.items.find(x => x.id === t.dataset.dedit); if (i) depForm(i); return; }
+  if (t.dataset.ddel) { const i = D.items.find(x => x.id === t.dataset.ddel); if (!i) return; dialog(`<h2 class="mt0">¿Borrar este depósito?</h2><p class="lg"><b class="num">${money(i.amount, curOf(i))}</b> · ${esc(i.desc || srcName(i.src))}<br>${esc(cap(niceDate(i.date)))}</p><button class="btn danger" type="button" id="yes">Sí, borrarlo</button><button class="btn" type="button" data-close>No, dejarlo</button>`, b => { b.querySelector('#yes').onclick = () => { remove('gasto', i); closeDlg(); render(); toast('Depósito borrado.', () => put('gasto', i)); }; }); return; }
   if (t.id === 'onAlerts') { enableAlerts(); return; }
   if (t.id === 'testAlert') { (async () => { const reg = await navigator.serviceWorker.getRegistration(); const o = { body: 'Así te llegarán los avisos de tus pagos.', icon: 'icons/icon-192.png' }; reg ? reg.showNotification('Mis gastos', o) : new Notification('Mis gastos', o); })().catch(() => toast('No se pudo mandar el aviso.')); return; }
   if (t.id === 'bkDown') { backupDown(); return; }
@@ -1002,7 +1071,27 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => { if (e.target.id === 'bkFile') { backupLoad(e.target.files[0]); e.target.value = ''; return; } if (e.target.id === 'fDate') { const b = $('fToday'); if (b) b.setAttribute('aria-pressed', e.target.value === today()); } });
 
 /* ===================== arranque ===================== */
-if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
+/* actualizaciones: cuando hay una versión nueva se avisa con una barra y se instala al tocar "Actualizar".
+   Los gastos, tarjetas y ajustes están guardados aparte y no se tocan. */
+let updating = false;
+function showUpdate(w) {
+  const b = $('upd'); if (!b || !w) return;
+  b.classList.remove('hide');
+  $('updBtn').onclick = () => { updating = true; $('updBtn').textContent = 'Actualizando…'; w.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 4000); };
+}
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  try {
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (updating) location.reload(); });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      const had = !!navigator.serviceWorker.controller;
+      if (reg.waiting && had) showUpdate(reg.waiting);
+      reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(w); }); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+    }).catch(() => {});
+  } catch (e) {}
+}
+(function () { try { const prev = localStorage.getItem('mg.ver'); localStorage.setItem('mg.ver', APP_VERSION); if (prev && prev !== APP_VERSION) setTimeout(() => toast('Listo, ya tienes la versión nueva de la app.'), 1200); } catch (e) {} })();
 (async function boot() {
   if (!CLOUD) { startUser(null); return; }
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'mg-auth' } });

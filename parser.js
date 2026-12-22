@@ -193,7 +193,9 @@ function parse(text, cards) {
   const mm = n.match(/\b(?:a|en)\s+(\d{1,2})\s+(?:meses|mensualidades)\b/);
   const meses = mm && +mm[1] >= 2 && +mm[1] <= 48 ? +mm[1] : (/\b(?:a|en)\s+meses\b|meses sin intereses/.test(n) ? -1 : 0);
   const abono = /\b(pagu[eé]|abon[eé]|hice\s+un\s+(pago|abono))\s+(a\s+|de\s+)?(la|mi)\s+tarjeta\b|\babono\s+a\s+(la|mi)\s+tarjeta\b|\bpago\s+de\s+(la|mi)\s+tarjeta\b/.test(n);
-  return { amount: amt ? Math.round(amt.v * 100) / 100 : null, cardId: card ? card.id : null, desc, cat, heard: original, cur: /d[oó]lar|\busd\b|\bdls\b/i.test(n) ? 'USD' : '', meses, abono };
+  const deposito = !abono && /\b(me\s+)?(depositaron|deposite|depositar|deposito|deposite|cayo|cayeron|llego|llegaron|entro|entraron|recibi|me\s+pagaron|me\s+dieron)\b/.test(n) && !/\b(compr[eé]|gast[eé])\b/.test(n);
+  const src = /pension/.test(n) ? 'pension' : /sueldo|jubilacion|quincena|nomina/.test(n) ? 'sueldo' : /renta/.test(n) ? 'renta' : /transferencia/.test(n) ? 'transferencia' : /regalo|regalaron/.test(n) ? 'regalo' : /venta|vendi/.test(n) ? 'venta' : /interes/.test(n) ? 'intereses' : '';
+  return { amount: amt ? Math.round(amt.v * 100) / 100 : null, cardId: card ? card.id : null, desc, cat, heard: original, cur: /d[oó]lar|\busd\b|\bdls\b/i.test(n) ? 'USD' : '', meses, abono, deposito, src };
 }
 
 const api = { BANKS, CATS, parse, norm, wordsToDigits };
