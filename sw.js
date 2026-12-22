@@ -1,6 +1,6 @@
 /* Guarda la app en el teléfono para que abra rápido y sin internet. Nunca guarda datos de la cuenta.
    Al cambiar VERSION, los teléfonos descargan la versión nueva y la app muestra "Hay una actualización". */
-const VERSION = '2026.12.22b';
+const VERSION = '2026.12.22c';
 const C = 'misgastos-' + VERSION;
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'parser.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });

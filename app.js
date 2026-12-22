@@ -9,7 +9,7 @@ const TILE = ['#A7B7C6', '#BDCFAA', '#F3EFDF', '#A7B7C6', '#BDCFAA', '#F3EFDF', 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const SIZES = [16, 18, 20, 22, 25, 28, 32, 36];
-const APP_VERSION = '2026.12.22b';
+const APP_VERSION = '2026.12.22c';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -360,12 +360,15 @@ function forgotPin() {
       <label class="f" for="fpw">Contraseña</label><input class="in" id="fpw" type="password" autocomplete="current-password">
       <p class="err" id="fpE"></p><button class="btn pri" type="button" id="fpOk">Quitar el PIN</button><button class="btn" type="button" data-close>Cancelar</button>`, b => {
       b.querySelector('#fpOk').onclick = async () => {
-        const pw = b.querySelector('#fpw').value; if (!pw) return;
-        const r = await sb.auth.signInWithPassword({ email: user.email, password: pw });
-        if (r.error) { b.querySelector('#fpE').textContent = 'La contraseña no es correcta.'; return; }
+        const pw = b.querySelector('#fpw').value, er = b.querySelector('#fpE'); if (!pw) { er.textContent = 'Escribe la contraseña de tu cuenta.'; return; }
+        if (!navigator.onLine) { er.textContent = 'Necesitas internet para esto. Conéctate y vuelve a intentarlo.'; return; }
+        er.textContent = 'Revisando…'; let r; try { r = await sb.auth.signInWithPassword({ email: user.email, password: pw }); } catch (x) { r = { error: { status: 0 } }; }
+        if (r.error) { er.textContent = r.error.status === 400 ? 'La contraseña no es correcta.' : 'No se pudo revisar. Revisa tu internet y vuelve a intentarlo.'; return; }
         P.pinOn = false; P.pinHash = ''; P.fails = 0; P.lockUntil = 0; saveP(); closeDlg(); openApp(); toast('Se quitó el PIN. Puedes poner uno nuevo en Ajustes.');
       };
     });
+  } else if (CLOUD) {
+    dialog(`<h2>¿Olvidaste tu PIN?</h2><p>Conéctate a internet, cierra la app por completo y vuelve a abrirla. Después toca otra vez “Olvidé mi PIN”.</p><button class="btn" type="button" data-close>Entendido</button>`);
   } else {
     dialog(`<h2>¿Olvidaste tu PIN?</h2><p>Pide ayuda a quien te instaló la app. Sin cuenta, la única forma de quitar el PIN es borrar todo lo guardado en este teléfono.</p>
       <button class="btn danger" type="button" id="wipeAll">Borrar todo y empezar de nuevo</button><button class="btn" type="button" data-close>Cancelar</button>`, b => {
