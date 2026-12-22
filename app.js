@@ -9,7 +9,7 @@ const TILE = ['#A7B7C6', '#BDCFAA', '#F3EFDF', '#A7B7C6', '#BDCFAA', '#F3EFDF', 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const SIZES = [16, 18, 20, 22, 25, 28, 32, 36];
-const APP_VERSION = '2026.12.22c';
+const APP_VERSION = '2026.12.22d';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -491,7 +491,7 @@ const isDepAny = i => isDep(i) || (isAbono(i) && i.dep);
 const depsAll = () => D.items.filter(isDepAny).sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
 const depsOf = k => D.items.filter(i => isDepAny(i) && (i.date || '').slice(0, 7) === k).sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
 function depRow(i, acts) {
-  return `<li class="mv dep"><span class="what">${esc(i.desc || srcName(i.src))}</span><b class="num">+${money(i.amount, curOf(i))}</b><small>${esc(cap(niceDate(i.date)))} · entró a ${esc(payName(i.card))}${typeLabel(cardById(i.card)) ? ' (' + esc(typeLabel(cardById(i.card)).toLowerCase()) + ')' : ''} · ${esc(srcName(i.src))}${isAbono(i) ? ' · se tomó como pago a la tarjeta' : ''}</small>${acts ? `<span class="acts"><button type="button" data-dedit="${esc(i.id)}">Cambiar</button><button type="button" class="d" data-ddel="${esc(i.id)}">Borrar</button></span>` : ''}</li>`;
+  return `<li class="mv dep"><span class="what"><span class="tag-in">${isAbono(i) && !i.dep ? 'Pago' : 'Depósito'}</span>${esc(i.desc || (isAbono(i) && !i.dep ? 'Pago a la tarjeta' : srcName(i.src)))}</span><b class="num">+${money(i.amount, curOf(i))}</b><small>${esc(cap(niceDate(i.date)))} · entró a ${esc(payName(i.card))}${typeLabel(cardById(i.card)) ? ' (' + esc(typeLabel(cardById(i.card)).toLowerCase()) + ')' : ''} ${isAbono(i) && !i.dep ? '' : ' · ' + esc(srcName(i.src))}${isAbono(i) && i.dep ? ' · se tomó como pago a la tarjeta' : ''}</small>${acts ? `<span class="acts"><button type="button" data-dedit="${esc(i.id)}">Cambiar</button><button type="button" class="d" data-ddel="${esc(i.id)}">Borrar</button></span>` : ''}</li>`;
 }
 V.depositos = () => {
   const k = today().slice(0, 7), it = depsOf(k), all = depsAll();
@@ -548,9 +548,13 @@ function depForm(d0, heard) {
 V.gastos = () => {
   const all = monthOf(ym), it = listFilter ? all.filter(i => i.card === listFilter) : all;
   let h = monthBar() + `<div class="chips"><button type="button" data-filter="" aria-pressed="${!listFilter}">Todas</button>${pays().map(c => `<button type="button" data-filter="${esc(c.id)}" aria-pressed="${listFilter === c.id}">${esc(cardName(c))}</button>`).join('')}</div>`;
-  h += `<div class="hero"><p class="mut"><b>${listFilter ? 'Con ' + esc(payName(listFilter)) : 'Total del mes'}</b></p><div class="big num">${both(it)}</div><p class="small">${it.length} ${it.length === 1 ? 'gasto' : 'gastos'}</p></div>`;
-  if (!it.length) return h + `<p class="mut">No hay gastos aquí.</p>`;
-  h += `<ul class="list">${it.map(i => mvRow(i, true)).join('')}</ul><button class="btn" type="button" id="copy">Copiar resumen (para mandarlo por WhatsApp)</button>`;
+  const ins = listFilter ? D.items.filter(i => i.card === listFilter && (isDep(i) || isAbono(i)) && (i.date || '').slice(0, 7) === ym) : [];
+  const inTot = [sumC(ins, 'MXN') ? money(sumC(ins, 'MXN')) : '', sumC(ins, 'USD') ? money(sumC(ins, 'USD'), 'USD') : ''].filter(Boolean).join(' y ');
+  h += `<div class="hero"><p class="mut"><b>${listFilter ? 'Con ' + esc(payName(listFilter)) : 'Total del mes'}</b></p><div class="big num">${both(it)}</div><p class="small">${it.length} ${it.length === 1 ? 'gasto' : 'gastos'}</p>${ins.length ? `<p class="inline-dep"><i class="dot green"></i>Entró a esta tarjeta: <b class="num">+${inTot}</b></p>` : ''}</div>`;
+  if (!it.length && !ins.length) return h + `<p class="mut">No hay gastos aquí.</p>`;
+  if (ins.length) h += `<p class="small mut">Lo que está <b class="okt">en verde</b> es dinero que entró (depósitos y pagos). Lo demás son gastos.</p>`;
+  const rows = [...it.map(i => ({ i, out: true })), ...ins.map(i => ({ i, out: false }))].sort((a, b) => b.i.date.localeCompare(a.i.date) || (b.i.ts || 0) - (a.i.ts || 0));
+  h += `<ul class="list">${rows.map(({ i, out }) => out ? mvRow(i, true) : depRow(i, isDepAny(i))).join('')}</ul><button class="btn" type="button" id="copy">Copiar resumen (para mandarlo por WhatsApp)</button>`;
   return h;
 };
 let calMode = 'year', calYear = new Date().getFullYear();
@@ -625,7 +629,7 @@ V.tarjetas = () => {
       if (s.activos.length) x += `<h3>Compras a meses</h3><ul class="msi">${s.activos.map(({ i, n, rest }) => `<li><span><b>${esc(i.desc || catName(i.cat))}</b><small>${n ? 'Este mes: pago ' + n + ' de ' + i.meses : 'Empieza en ' + esc(monthLabel(firstYm(i)).toLowerCase())} · ${esc(money(cuota(i, 1), cu))} al mes</small></span><span class="bar"><i data-w="${((n || 0) / i.meses * 100).toFixed(1)}"></i></span><small>${rest ? 'Te faltan ' + esc(money(rest, cu)) + ' (' + (i.meses - (n || 0)) + ' pagos)' : 'Es el último pago'}</small></li>`).join('')}</ul>`;
       x += `<button class="btn pri" type="button" data-abono="${esc(c.id)}">Anotar un pago a esta tarjeta</button>`;
     }
-    x += `<div class="row2"><button class="btn" type="button" data-card="${esc(c.id)}">Ver cargos</button><button class="btn" type="button" data-cedit="${esc(c.id)}">Cambiar</button></div><button class="btn danger" type="button" data-crm="${esc(c.id)}">Quitar esta tarjeta</button></article>`;
+    x += `<div class="row2"><button class="btn" type="button" data-card="${esc(c.id)}">Ver movimientos</button><button class="btn" type="button" data-cedit="${esc(c.id)}">Cambiar</button></div><button class="btn danger" type="button" data-crm="${esc(c.id)}">Quitar esta tarjeta</button></article>`;
     return x;
   }).join('');
   if (!D.cards.length) h += `<p class="mut">Todavía no hay tarjetas. El efectivo ya viene incluido.</p>`;

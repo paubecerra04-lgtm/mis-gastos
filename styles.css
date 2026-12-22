@@ -414,3 +414,11 @@ header .logo{width:min(2.2rem,10vw);height:min(2.2rem,10vw)}
 .mhead{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;margin:1rem 0 .2rem;padding-bottom:.3rem;border-bottom:2px solid var(--edge)}
 .mhead b{font:800 1.1rem Fraunces,Georgia,serif;color:var(--ttl)}
 .mhead .num{font-weight:800;color:#56704b}
+.mv.dep{background:#eef4e8;border-left:6px solid #56704b;border-radius:.8rem;padding:.6rem .7rem;margin:.3rem 0}
+.mv.dep .what{color:#2f4a26}
+.mv.dep b{color:#3f6b2f}
+.tag-in{display:inline-block;background:#56704b;color:#fff;font-size:.72rem;font-weight:800;border-radius:.5rem;padding:.1rem .45rem;margin-right:.4rem;vertical-align:middle;text-transform:uppercase;letter-spacing:.03em}
+.dot.green{background:#56704b}.dot.blue{background:var(--pri)}
+.inline-dep{margin:.4rem 0 0;font-weight:700;color:#3f6b2f}
+.legend{display:flex;flex-wrap:wrap;gap:.3rem 1rem}
+.okt{color:#3f6b2f}
